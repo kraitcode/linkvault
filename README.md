@@ -1,0 +1,137 @@
+# LinkVault
+
+A native desktop link library for Windows and macOS: collections, tags, favorites, search, and
+import/export. Fully local — everything lives in a SQLite file inside your user profile. No
+accounts, no cloud, no telemetry.
+
+**Русская версия:** [README.ru.md](README.ru.md)
+
+![Grid](screenshots/01-grid.png)
+
+| | |
+|---|---|
+| ![Context menu](screenshots/02-context-menu.png) | ![Add link](screenshots/04-add-link.png) |
+| ![List](screenshots/03-list.png) | ![Settings](screenshots/05-settings.png) |
+
+More screenshots in [`screenshots/`](screenshots): light theme, search, after adding a link.
+
+## Features
+
+- Links with title, URL, description, collection, tags, and favorite flag.
+- Collections with custom icon and color; tags with color; drag and drop between sections.
+- Grid and list views, light and dark themes, accent color.
+- Instant search across titles, URLs, descriptions, and tags.
+- Browser bookmark import (Chrome, Edge, Firefox, Safari HTML export) — folders become collections.
+- JSON export/import for backups and moving between machines, with merge on import.
+- Opens links in the system browser; favicons are optional and degrade to the first letter of the domain.
+
+## Stack
+
+- **Tauri 2** (Rust) — window and system layer
+- **React 19 + TypeScript + Vite**
+- **Tailwind CSS v4** — dark theme by default
+- **Zustand** — UI state
+- **SQLite (`rusqlite`, bundled)** — persistent storage
+- **Lucide React** — icons
+
+## Development
+
+Requirements: Node.js 20+, pnpm, Rust (`cargo`), Visual Studio C++ Build Tools, and WebView2
+(preinstalled on Windows 10/11).
+
+```bash
+pnpm install
+pnpm app          # tauri dev: Vite + app window
+pnpm dev          # web UI only in a browser (data in localStorage, for UI debugging)
+```
+
+## Building
+
+```bash
+pnpm installer    # tauri build: frontend + Rust + installers
+```
+
+Output lands in `target/release/bundle/`:
+
+- `nsis/LinkVault_1.0.0_x64-setup.exe` — Windows installer (per-user)
+- `msi/LinkVault_1.0.0_x64_en-US.msi` — MSI package
+- `target/release/linkvault.exe` — portable executable
+
+`tauri build` does not cross-compile: a macOS build (`.app`, `.dmg`) needs a Mac. The
+`icon.icns` is already in the project.
+
+### Windows build fails on `sqlite3.c` with `D8050`
+
+`cl.exe` cannot handle non-ASCII paths. Keep the project in a Latin path (e.g.
+`C:\dev\linkvault`), or set `CL=/FS` in `.cargo/config.toml` — that file is already included.
+
+## Project layout
+
+```
+src/
+  App.tsx                 shell: sidebar, top bar, section page, modals, toasts
+  components/
+    Sidebar/              navigation, collections, tags, drag and drop
+    SearchBar/            search, quick Add Link, view mode, theme
+    LinkCard/             card (LinkCard) and list row (LinkRow), action menu
+    AddLinkModal/         create and edit link form
+    CollectionModal.tsx   collection: name, icon, color
+    TagModal.tsx          tag: name, color, rename
+    ui/                   Modal, ContextMenu, Favicon, ColorSwatches, VirtualList, Toasts, ConfirmDialog
+    icons.ts              collection icon set
+  pages/
+    Dashboard/            link grid/list, empty states, context menu
+    Settings/             theme, accent, view, cards, tags, import/export, storage
+  store/useStore.ts       Zustand: store-backed data plus saving actions
+  hooks/useLinks.ts       section title and filtered list
+  lib/api.ts              Tauri commands (and localStorage mode for the browser)
+  lib/open.ts             open a link in the system browser
+  types/                  data models
+  utils/                  URL, date formatting, palette, backups
+src-tauri/
+  src/store.rs            SQLite: schema, CRUD, snapshot merge, tests
+  src/app.rs              Tauri commands, window, database path
+  src/main.rs             entry point
+  capabilities/           window permissions
+scripts/
+  make_icons.py           PNG/ICO/ICNS generation
+  check-logic.mjs         logic self-check (URLs, backup files, filters)
+```
+
+## Where data lives
+
+- Windows: `%LOCALAPPDATA%\app.linkvault.desktop\linkvault.db` (exact path is shown in Settings)
+- macOS: `~/Library/Application Support/app.linkvault.desktop/linkvault.db`
+
+Backup: Settings → *Export JSON*. The file carries links, collections, tags, and settings to
+another machine. *Import from browser* accepts HTML from Chrome, Edge, Firefox, or Safari and
+turns bookmark folders into collections.
+
+## Testing
+
+```bash
+pnpm exec tsc --noEmit        # types
+node scripts/check-logic.mjs  # URL, backup, and filter logic (10 checks)
+cd src-tauri && cargo test    # storage: 7 tests, no GUI
+```
+
+The UI is checked in a headless browser (Edge required):
+
+```bash
+pnpm build
+node scripts/serve-dist.mjs 1431 dist   # in a separate terminal
+node scripts/cdp-check.mjs http://127.0.0.1:1431/ screenshots   # menus, search, saving a link
+node scripts/shots.mjs http://127.0.0.1:1431/ screenshots       # screen captures
+```
+
+The demo card set is generated by `scripts/seed_demo.py`, which fills a real database for
+screenshots; nothing is bundled into the app.
+
+## Network
+
+No requests except the optional Google favicon service (without it the first letter of the
+domain is shown) and opening links in your browser.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
